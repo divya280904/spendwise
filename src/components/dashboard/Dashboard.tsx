@@ -2,18 +2,17 @@
 
 import { useState, useMemo } from "react";
 import {
-  LayoutDashboard, ReceiptText, ChartNoAxesCombined, WalletCards, Settings,
-  Plus, Bell, ArrowUpRight, ArrowDownRight, MoreHorizontal,
+  LayoutDashboard, ReceiptText, ChartNoAxesCombined, WalletCards,
+  Plus, ArrowUpRight, ArrowDownRight, MoreHorizontal,
   ShoppingBag, Car, House, HeartPulse, BriefcaseBusiness, Utensils,
   CalendarDays, ChevronDown, Sparkles, Search, Trash2, X, RefreshCw, Loader2,
-  LogIn, LogOut, User as UserIcon
+  LogIn, LogOut
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis,
   PieChart, Pie, Cell, BarChart, Bar, YAxis, Legend,
 } from "recharts";
 import { formatCurrency, formatDate, monthKey, monthLabel } from "@/lib/utils";
-import { appEnvironment, isConfigured } from "@/lib/supabase/client";
 import { useApp } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import AddTransactionModal from "./AddTransactionModal";

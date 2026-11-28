@@ -61,8 +61,12 @@ export default function AuthModal({ isOpen, onClose, initialMode = "signin" }: P
           setError(res.error || "Failed to create account. Please try again.");
         }
       }
-    } catch (err: any) {
-      setError(err?.message || "An unexpected error occurred.");
+    } catch (err: unknown) {
+      if (err instanceof Error) {
+        setError(err.message);
+      } else {
+        setError("An unexpected error occurred.");
+      }
     } finally {
       setIsSubmitting(false);
     }

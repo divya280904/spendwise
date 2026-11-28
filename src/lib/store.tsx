@@ -5,6 +5,27 @@ import type { Transaction, NavPage, TransactionIcon, TransactionType } from "@/t
 import { supabase } from "./supabase/client";
 import { useAuth } from "./auth";
 
+type CategoryRecord = {
+  id: string;
+  name: string;
+  icon?: string;
+  color?: string;
+  type?: string;
+  user_id?: string | null;
+};
+
+type TransactionRecord = {
+  id: string;
+  title: string;
+  amount: number | string;
+  type: TransactionType;
+  category_id: string | null;
+  transaction_date: string;
+  notes: string | null;
+  user_id?: string | null;
+  created_at?: string;
+};
+
 const DEFAULT_CATEGORIES: Array<{ name: string; icon: TransactionIcon; color: string; type: TransactionType }> = [
   { name: "Food & Dining", icon: "food", color: "#7c9c84", type: "expense" },
   { name: "Shopping", icon: "shop", color: "#e6b77c", type: "expense" },
@@ -112,7 +133,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       // Fetch categories
       const { data: catData, error: catError } = await supabase.from("categories").select("*");
-      let currentCategories = catData || [];
+      let currentCategories: CategoryRecord[] = (catData as CategoryRecord[]) || [];
 
       if (!catError && currentCategories.length === 0) {
         const { data: insertedCats } = await supabase
@@ -120,13 +141,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           .insert(DEFAULT_CATEGORIES.map(c => ({ ...c, user_id: user?.id || null })))
           .select();
         if (insertedCats) {
-          currentCategories = insertedCats;
+          currentCategories = insertedCats as CategoryRecord[];
         }
       }
 
       const catLookup = new Map<string, { id: string; name: string }>();
-      const catById = new Map<string, any>();
-      currentCategories.forEach((c: any) => {
+      const catById = new Map<string, CategoryRecord>();
+      currentCategories.forEach((c) => {
         catLookup.set(c.name.toLowerCase(), { id: c.id, name: c.name });
         catById.set(c.id, c);
       });
@@ -148,7 +169,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (txError) {
         console.error("Error fetching transactions:", txError);
       } else if (txData) {
-        const mapped: Transaction[] = txData.map((t: any) => {
+        const mapped: Transaction[] = (txData as TransactionRecord[]).map((t) => {
           const cat = t.category_id ? catById.get(t.category_id) : null;
           const catName = cat ? cat.name : "Other";
           const icon = (cat?.icon || ICON_MAP[catName] || "other") as TransactionIcon;
