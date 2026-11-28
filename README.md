@@ -32,3 +32,6 @@ Use development credentials in `.env.local` (never commit this file). Configure 
 ## Important
 
 The dashboard currently uses illustrative sample data. Database integration, authentication and transaction CRUD are subsequent implementation steps. Do not use real financial data until those features and security policies have been tested.
+
+
+By Divya Gupta
