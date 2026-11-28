@@ -2,19 +2,21 @@
 
 import { useState, useMemo } from "react";
 import {
-  LayoutDashboard, ReceiptText, ChartNoAxesCombined, WalletCards, Settings,
-  Plus, Bell, ArrowUpRight, ArrowDownRight, MoreHorizontal,
+  LayoutDashboard, ReceiptText, ChartNoAxesCombined, WalletCards,
+  Plus, ArrowUpRight, ArrowDownRight, MoreHorizontal,
   ShoppingBag, Car, House, HeartPulse, BriefcaseBusiness, Utensils,
-  CalendarDays, ChevronDown, Sparkles, Search, Trash2, X, RefreshCw, Loader2
+  CalendarDays, ChevronDown, Sparkles, Search, Trash2, X, RefreshCw, Loader2,
+  LogIn, LogOut
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis,
   PieChart, Pie, Cell, BarChart, Bar, YAxis, Legend,
 } from "recharts";
 import { formatCurrency, formatDate, monthKey, monthLabel } from "@/lib/utils";
-import { appEnvironment, isConfigured } from "@/lib/supabase/client";
 import { useApp } from "@/lib/store";
+import { useAuth } from "@/lib/auth";
 import AddTransactionModal from "./AddTransactionModal";
+import AuthModal from "./AuthModal";
 import type { NavPage, Transaction } from "@/types";
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
@@ -98,22 +100,36 @@ function TxRow({ t, onDelete }: { t: Transaction; onDelete: (id: string) => void
 }
 
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
-function Sidebar({ page, setPage }: { page: NavPage; setPage: (p: NavPage) => void }) {
+function Sidebar({ page, setPage, onOpenAuth }: { page: NavPage; setPage: (p: NavPage) => void; onOpenAuth: () => void }) {
+  const { user, signOut } = useAuth();
   const links: { name: string; id: NavPage; icon: React.ElementType }[] = [
     { name: "Overview",     id: "overview",      icon: LayoutDashboard },
     { name: "Transactions", id: "transactions",  icon: ReceiptText },
     { name: "Analytics",    id: "analytics",     icon: ChartNoAxesCombined },
     { name: "Budgets",      id: "budgets",       icon: WalletCards },
   ];
+
+  const userInitial = user?.user_metadata?.full_name
+    ? user.user_metadata.full_name.slice(0, 2).toUpperCase()
+    : user?.email
+    ? user.email.slice(0, 2).toUpperCase()
+    : "SW";
+
+  const displayName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Guest Demo";
+  const userSubtext = user?.email || "Click below to sign in";
+
   return (
     <aside className="hidden md:flex w-[238px] shrink-0 flex-col border-r border-[#e9edf2] bg-white px-5 py-6">
       <div className="mb-10 flex items-center gap-3 px-2">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#315c48] text-white"><WalletCards size={21} /></div>
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#315c48] text-white">
+          <WalletCards size={21} />
+        </div>
         <div>
           <div className="text-[18px] font-bold tracking-tight">SpendWise</div>
           <div className="text-xs text-slate-400">Personal finance</div>
         </div>
       </div>
+
       <p className="mb-3 px-3 text-[10px] font-bold uppercase tracking-[.14em] text-slate-400">Workspace</p>
       <nav className="space-y-1">
         {links.map(({ name, id, icon: Icon }) => (
@@ -128,21 +144,48 @@ function Sidebar({ page, setPage }: { page: NavPage; setPage: (p: NavPage) => vo
           </button>
         ))}
       </nav>
+
       <div className="mt-auto">
         <div className="rounded-2xl bg-[#f6f8f7] p-4">
           <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
-            <Sparkles size={16} className="text-[#678d73]" />Cloud database
+            <Sparkles size={16} className="text-[#678d73]" />Cloud Database
           </div>
-          <p className="text-xs leading-5 text-slate-500">Connected to your live Supabase project. Real-time entries synced.</p>
-          <div className="mt-3 h-1.5 rounded-full bg-[#e0e8e2]"><div className="h-1.5 w-[100%] rounded-full bg-[#71947b]" /></div>
+          <p className="text-xs leading-5 text-slate-500">
+            {user ? "Signed in with Supabase Auth." : "Sign in to keep private financial records."}
+          </p>
+          <div className="mt-3 h-1.5 rounded-full bg-[#e0e8e2]">
+            <div className={`h-1.5 rounded-full ${user ? "w-full bg-[#315c48]" : "w-1/2 bg-[#71947b]"}`} />
+          </div>
         </div>
-        <div className="mt-5 flex items-center gap-3 border-t border-slate-100 pt-4 px-1">
-          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e9edf2] text-sm font-semibold text-slate-600">SW</div>
-          <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-700">SpendWise User</div>
-            <div className="text-xs text-slate-400">Live Database</div>
+
+        {/* User Card & Auth Actions */}
+        <div className="mt-5 border-t border-slate-100 pt-4 px-1">
+          <div className="flex items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e9edf2] text-xs font-semibold text-slate-700">
+              {userInitial}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-xs font-semibold text-slate-800">{displayName}</div>
+              <div className="truncate text-[11px] text-slate-400">{userSubtext}</div>
+            </div>
+            {user ? (
+              <button
+                onClick={() => signOut()}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
+                title="Sign out"
+              >
+                <LogOut size={16} />
+              </button>
+            ) : (
+              <button
+                onClick={onOpenAuth}
+                className="rounded-lg p-1.5 text-[#315c48] hover:bg-[#edf4ef] transition-colors"
+                title="Sign in"
+              >
+                <LogIn size={16} />
+              </button>
+            )}
           </div>
-          <Settings className="ml-auto text-slate-400" size={17} />
         </div>
       </div>
     </aside>
@@ -150,7 +193,8 @@ function Sidebar({ page, setPage }: { page: NavPage; setPage: (p: NavPage) => vo
 }
 
 // ─── Overview page ────────────────────────────────────────────────────────────
-function OverviewPage({ onAdd }: { onAdd: () => void }) {
+function OverviewPage({ onAdd, onOpenAuth }: { onAdd: () => void; onOpenAuth: () => void }) {
+  const { user } = useAuth();
   const { state, dispatch, deleteTransaction, refreshData, txForMonth, income, expenses, balance, savingsRate } = useApp();
   const { monthOffset, isLoading } = state;
 
@@ -191,16 +235,28 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
   return (
     <>
       {/* header */}
-      <header className="mb-8 flex items-center justify-between">
+      <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <p className="text-sm text-slate-400">Welcome back 👋</p>
+          <p className="text-sm text-slate-400">
+            {user ? `Hello, ${user.user_metadata?.full_name || user.email?.split("@")[0]} 👋` : "Welcome 👋"}
+          </p>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">Your financial overview</h1>
         </div>
-        <div className="flex items-center gap-3">
-          <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-            SUPABASE LIVE
-          </div>
+        <div className="flex flex-wrap items-center gap-3">
+          {user ? (
+            <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
+              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+              AUTHENTICATED
+            </div>
+          ) : (
+            <button
+              onClick={onOpenAuth}
+              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+            >
+              <LogIn size={15} /> Sign in / Register
+            </button>
+          )}
+
           <button
             onClick={() => refreshData()}
             className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 hover:bg-slate-50 transition-colors"
@@ -212,7 +268,7 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
             onClick={onAdd}
             className="flex items-center gap-2 rounded-xl bg-[#315c48] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[#274a3a] transition-colors"
           >
-            <Plus size={17} /> <span className="hidden sm:inline">Add transaction</span>
+            <Plus size={17} /> <span>Add transaction</span>
           </button>
         </div>
       </header>
@@ -253,7 +309,6 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
 
       {/* charts */}
       <section className="mt-5 grid gap-5 xl:grid-cols-[1.65fr_1fr]">
-        {/* area chart */}
         <div className="rounded-2xl border border-[#edf0f3] bg-white p-5">
           <div className="flex items-start justify-between">
             <div><h3 className="font-semibold">Income &amp; expenses</h3><p className="mt-1 text-xs text-slate-400">6-month cash flow</p></div>
@@ -286,7 +341,6 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
           </div>
         </div>
 
-        {/* donut */}
         <div className="rounded-2xl border border-[#edf0f3] bg-white p-5">
           <h3 className="font-semibold">Spending by category</h3>
           <p className="mt-1 text-xs text-slate-400">Where your money goes</p>
@@ -364,7 +418,7 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
 
       <footer className="mt-6 flex flex-col gap-2 border-t border-slate-200 pt-4 text-xs text-slate-400 sm:flex-row sm:justify-between">
         <span>SpendWise · Connected to Supabase</span>
-        <span>Table: transactions (cloud postgres)</span>
+        <span>{user ? `Signed in as ${user.email}` : "Guest / Starter Mode"}</span>
       </footer>
     </>
   );
@@ -571,21 +625,23 @@ export default function Dashboard() {
   const { state, dispatch } = useApp();
   const { page } = state;
   const [showAdd, setShowAdd] = useState(false);
+  const [showAuth, setShowAuth] = useState(false);
 
   function setPage(p: NavPage) { dispatch({ type: "SET_PAGE", page: p }); }
 
   return (
     <div className="min-h-screen bg-[#f7f8fa] text-[#182230] md:flex">
-      <Sidebar page={page} setPage={setPage} />
+      <Sidebar page={page} setPage={setPage} onOpenAuth={() => setShowAuth(true)} />
 
       <main className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-10">
-        {page === "overview"      && <OverviewPage onAdd={() => setShowAdd(true)} />}
+        {page === "overview"      && <OverviewPage onAdd={() => setShowAdd(true)} onOpenAuth={() => setShowAuth(true)} />}
         {page === "transactions"  && <TransactionsPage onAdd={() => setShowAdd(true)} />}
         {page === "analytics"     && <AnalyticsPage />}
         {page === "budgets"       && <BudgetsPage />}
       </main>
 
       {showAdd && <AddTransactionModal onClose={() => setShowAdd(false)} />}
+      <AuthModal isOpen={showAuth} onClose={() => setShowAuth(false)} />
     </div>
   );
 }

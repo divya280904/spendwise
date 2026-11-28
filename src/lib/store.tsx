@@ -2,7 +2,29 @@
 
 import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
 import type { Transaction, NavPage, TransactionIcon, TransactionType } from "@/types";
-import { supabase, isConfigured } from "./supabase/client";
+import { supabase } from "./supabase/client";
+import { useAuth } from "./auth";
+
+type CategoryRecord = {
+  id: string;
+  name: string;
+  icon?: string;
+  color?: string;
+  type?: string;
+  user_id?: string | null;
+};
+
+type TransactionRecord = {
+  id: string;
+  title: string;
+  amount: number | string;
+  type: TransactionType;
+  category_id: string | null;
+  transaction_date: string;
+  notes: string | null;
+  user_id?: string | null;
+  created_at?: string;
+};
 
 const DEFAULT_CATEGORIES: Array<{ name: string; icon: TransactionIcon; color: string; type: TransactionType }> = [
   { name: "Food & Dining", icon: "food", color: "#7c9c84", type: "expense" },
@@ -87,6 +109,7 @@ type Ctx = {
 const AppCtx = createContext<Ctx | null>(null);
 
 export function AppProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
   const [state, dispatch] = React.useReducer(reducer, {
     transactions: [],
     page: "overview",
@@ -98,7 +121,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [categoryMap, setCategoryMap] = useState<Map<string, { id: string; name: string }>>(new Map());
 
-  // Load categories and transactions from Supabase on mount
+  // Load categories and transactions from Supabase whenever user state changes
   const refreshData = async () => {
     if (!supabase) {
       dispatch({ type: "SET_LOADING", loading: false });
@@ -108,40 +131,45 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       dispatch({ type: "SET_LOADING", loading: true });
 
-      // Fetch categories first
+      // Fetch categories
       const { data: catData, error: catError } = await supabase.from("categories").select("*");
-      let currentCategories = catData || [];
+      let currentCategories: CategoryRecord[] = (catData as CategoryRecord[]) || [];
 
-      // If categories are empty, seed them into Supabase
       if (!catError && currentCategories.length === 0) {
         const { data: insertedCats } = await supabase
           .from("categories")
-          .insert(DEFAULT_CATEGORIES)
+          .insert(DEFAULT_CATEGORIES.map(c => ({ ...c, user_id: user?.id || null })))
           .select();
         if (insertedCats) {
-          currentCategories = insertedCats;
+          currentCategories = insertedCats as CategoryRecord[];
         }
       }
 
       const catLookup = new Map<string, { id: string; name: string }>();
-      const catById = new Map<string, any>();
-      currentCategories.forEach((c: any) => {
+      const catById = new Map<string, CategoryRecord>();
+      currentCategories.forEach((c) => {
         catLookup.set(c.name.toLowerCase(), { id: c.id, name: c.name });
         catById.set(c.id, c);
       });
       setCategoryMap(catLookup);
 
-      // Fetch transactions
-      const { data: txData, error: txError } = await supabase
+      // Fetch transactions: if user is signed in, query user's transactions OR public demo ones
+      let query = supabase
         .from("transactions")
         .select("*")
         .order("transaction_date", { ascending: false })
         .order("created_at", { ascending: false });
 
+      if (user) {
+        query = query.or(`user_id.eq.${user.id},user_id.is.null`);
+      }
+
+      const { data: txData, error: txError } = await query;
+
       if (txError) {
         console.error("Error fetching transactions:", txError);
       } else if (txData) {
-        const mapped: Transaction[] = txData.map((t: any) => {
+        const mapped: Transaction[] = (txData as TransactionRecord[]).map((t) => {
           const cat = t.category_id ? catById.get(t.category_id) : null;
           const catName = cat ? cat.name : "Other";
           const icon = (cat?.icon || ICON_MAP[catName] || "other") as TransactionIcon;
@@ -172,7 +200,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     refreshData();
-  }, []);
+  }, [user?.id]);
 
   // Add transaction to Supabase and UI state
   const addTransaction = async (data: Omit<Transaction, "id">) => {
@@ -181,13 +209,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     let categoryId = data.categoryId;
 
     if (supabase) {
-      // Find or create category ID if not present
       if (!categoryId) {
         const match = categoryMap.get(data.category.toLowerCase());
         if (match) {
           categoryId = match.id;
         } else {
-          // create category in DB
           const { data: newCat } = await supabase
             .from("categories")
             .insert({
@@ -195,6 +221,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               type: data.type,
               icon: data.icon,
               color: data.color,
+              user_id: user?.id || null,
             })
             .select()
             .single();
@@ -215,6 +242,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           category_id: categoryId || null,
           transaction_date: data.date,
           notes: data.notes || null,
+          user_id: user?.id || null,
         })
         .select()
         .single();
@@ -242,7 +270,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dispatch({ type: "ADD_TX", tx: newTx });
       return { success: true };
     } else {
-      // Fallback local if Supabase not configured
       const newTx: Transaction = {
         id: crypto.randomUUID(),
         ...data,
@@ -253,16 +280,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   };
 
-  // Delete transaction from Supabase and UI
   const deleteTransaction = async (id: string) => {
-    // Optimistic UI update
     dispatch({ type: "DELETE_TX", id });
 
     if (supabase) {
       const { error } = await supabase.from("transactions").delete().eq("id", id);
       if (error) {
         console.error("Supabase delete error:", error);
-        // Refresh to restore if failed
         refreshData();
         return { success: false, error: error.message };
       }
