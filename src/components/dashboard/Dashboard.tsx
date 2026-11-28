@@ -6,7 +6,7 @@ import {
   Plus, ArrowUpRight, ArrowDownRight, MoreHorizontal,
   ShoppingBag, Car, House, HeartPulse, BriefcaseBusiness, Utensils,
   CalendarDays, ChevronDown, Sparkles, Search, Trash2, X, RefreshCw, Loader2,
-  LogIn, LogOut
+  LogOut
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis,
@@ -16,7 +16,7 @@ import { formatCurrency, formatDate, monthKey, monthLabel } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import AddTransactionModal from "./AddTransactionModal";
-import AuthModal from "./AuthModal";
+import AuthScreen from "@/components/auth/AuthScreen";
 import type { NavPage, Transaction } from "@/types";
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
@@ -100,7 +100,7 @@ function TxRow({ t, onDelete }: { t: Transaction; onDelete: (id: string) => void
 }
 
 // ─── Sidebar ──────────────────────────────────────────────────────────────────
-function Sidebar({ page, setPage, onOpenAuth }: { page: NavPage; setPage: (p: NavPage) => void; onOpenAuth: () => void }) {
+function Sidebar({ page, setPage }: { page: NavPage; setPage: (p: NavPage) => void }) {
   const { user, signOut } = useAuth();
   const links: { name: string; id: NavPage; icon: React.ElementType }[] = [
     { name: "Overview",     id: "overview",      icon: LayoutDashboard },
@@ -113,10 +113,10 @@ function Sidebar({ page, setPage, onOpenAuth }: { page: NavPage; setPage: (p: Na
     ? user.user_metadata.full_name.slice(0, 2).toUpperCase()
     : user?.email
     ? user.email.slice(0, 2).toUpperCase()
-    : "SW";
+    : "ME";
 
-  const displayName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Guest Demo";
-  const userSubtext = user?.email || "Click below to sign in";
+  const displayName = user?.user_metadata?.full_name || user?.email?.split("@")[0] || "Account";
+  const userEmail = user?.email || "";
 
   return (
     <aside className="hidden md:flex w-[238px] shrink-0 flex-col border-r border-[#e9edf2] bg-white px-5 py-6">
@@ -148,43 +148,33 @@ function Sidebar({ page, setPage, onOpenAuth }: { page: NavPage; setPage: (p: Na
       <div className="mt-auto">
         <div className="rounded-2xl bg-[#f6f8f7] p-4">
           <div className="mb-2 flex items-center gap-2 text-sm font-semibold text-slate-700">
-            <Sparkles size={16} className="text-[#678d73]" />Cloud Database
+            <Sparkles size={16} className="text-[#678d73]" />Cloud Synced
           </div>
           <p className="text-xs leading-5 text-slate-500">
-            {user ? "Signed in with Supabase Auth." : "Sign in to keep private financial records."}
+            All your financial movements are stored privately in your Supabase account.
           </p>
           <div className="mt-3 h-1.5 rounded-full bg-[#e0e8e2]">
-            <div className={`h-1.5 rounded-full ${user ? "w-full bg-[#315c48]" : "w-1/2 bg-[#71947b]"}`} />
+            <div className="h-1.5 w-full rounded-full bg-[#315c48]" />
           </div>
         </div>
 
-        {/* User Card & Auth Actions */}
+        {/* User Card & Sign Out */}
         <div className="mt-5 border-t border-slate-100 pt-4 px-1">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#e9edf2] text-xs font-semibold text-slate-700">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#315c48]/10 text-xs font-semibold text-[#315c48]">
               {userInitial}
             </div>
             <div className="min-w-0 flex-1">
               <div className="truncate text-xs font-semibold text-slate-800">{displayName}</div>
-              <div className="truncate text-[11px] text-slate-400">{userSubtext}</div>
+              <div className="truncate text-[11px] text-slate-400">{userEmail}</div>
             </div>
-            {user ? (
-              <button
-                onClick={() => signOut()}
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"
-                title="Sign out"
-              >
-                <LogOut size={16} />
-              </button>
-            ) : (
-              <button
-                onClick={onOpenAuth}
-                className="rounded-lg p-1.5 text-[#315c48] hover:bg-[#edf4ef] transition-colors"
-                title="Sign in"
-              >
-                <LogIn size={16} />
-              </button>
-            )}
+            <button
+              onClick={() => signOut()}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-rose-500 transition-colors"
+              title="Sign out"
+            >
+              <LogOut size={16} />
+            </button>
           </div>
         </div>
       </div>
@@ -193,7 +183,7 @@ function Sidebar({ page, setPage, onOpenAuth }: { page: NavPage; setPage: (p: Na
 }
 
 // ─── Overview page ────────────────────────────────────────────────────────────
-function OverviewPage({ onAdd, onOpenAuth }: { onAdd: () => void; onOpenAuth: () => void }) {
+function OverviewPage({ onAdd }: { onAdd: () => void }) {
   const { user } = useAuth();
   const { state, dispatch, deleteTransaction, refreshData, txForMonth, income, expenses, balance, savingsRate } = useApp();
   const { monthOffset, isLoading } = state;
@@ -238,25 +228,11 @@ function OverviewPage({ onAdd, onOpenAuth }: { onAdd: () => void; onOpenAuth: ()
       <header className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <p className="text-sm text-slate-400">
-            {user ? `Hello, ${user.user_metadata?.full_name || user.email?.split("@")[0]} 👋` : "Welcome 👋"}
+            Welcome, {user?.user_metadata?.full_name || user?.email?.split("@")[0]} 👋
           </p>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">Your financial overview</h1>
+          <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#182230]">Your financial overview</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          {user ? (
-            <div className="flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-700">
-              <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-              AUTHENTICATED
-            </div>
-          ) : (
-            <button
-              onClick={onOpenAuth}
-              className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors"
-            >
-              <LogIn size={15} /> Sign in / Register
-            </button>
-          )}
-
           <button
             onClick={() => refreshData()}
             className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 hover:bg-slate-50 transition-colors"
@@ -276,7 +252,7 @@ function OverviewPage({ onAdd, onOpenAuth }: { onAdd: () => void; onOpenAuth: ()
       {/* month toggle */}
       <div className="mb-5 flex items-center justify-between">
         <div>
-          <h2 className="font-semibold">Overview</h2>
+          <h2 className="font-semibold text-slate-800">Overview</h2>
           <p className="mt-1 text-sm text-slate-400">{monthLabel(monthKey(monthOffset))}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -311,7 +287,7 @@ function OverviewPage({ onAdd, onOpenAuth }: { onAdd: () => void; onOpenAuth: ()
       <section className="mt-5 grid gap-5 xl:grid-cols-[1.65fr_1fr]">
         <div className="rounded-2xl border border-[#edf0f3] bg-white p-5">
           <div className="flex items-start justify-between">
-            <div><h3 className="font-semibold">Income &amp; expenses</h3><p className="mt-1 text-xs text-slate-400">6-month cash flow</p></div>
+            <div><h3 className="font-semibold text-slate-800">Income &amp; expenses</h3><p className="mt-1 text-xs text-slate-400">6-month cash flow</p></div>
             <MoreHorizontal size={19} className="text-slate-400" />
           </div>
           <div className="mt-5 flex gap-5 text-xs">
@@ -342,7 +318,7 @@ function OverviewPage({ onAdd, onOpenAuth }: { onAdd: () => void; onOpenAuth: ()
         </div>
 
         <div className="rounded-2xl border border-[#edf0f3] bg-white p-5">
-          <h3 className="font-semibold">Spending by category</h3>
+          <h3 className="font-semibold text-slate-800">Spending by category</h3>
           <p className="mt-1 text-xs text-slate-400">Where your money goes</p>
           {categories.length === 0 ? (
             <div className="flex h-[190px] items-center justify-center text-sm text-slate-400">No expenses this month</div>
@@ -380,18 +356,18 @@ function OverviewPage({ onAdd, onOpenAuth }: { onAdd: () => void; onOpenAuth: ()
       {/* recent transactions */}
       <section className="mt-5 rounded-2xl border border-[#edf0f3] bg-white p-5">
         <div className="mb-4 flex items-center justify-between">
-          <div><h3 className="font-semibold">Recent transactions</h3><p className="mt-1 text-xs text-slate-400">Synced directly with Supabase</p></div>
+          <div><h3 className="font-semibold text-slate-800">Recent transactions</h3><p className="mt-1 text-xs text-slate-400">Your cloud-synced money movements</p></div>
         </div>
         {isLoading ? (
           <div className="flex py-10 items-center justify-center gap-2 text-sm text-slate-400">
-            <Loader2 className="animate-spin text-[#315c48]" size={18} /> Loading from Supabase...
+            <Loader2 className="animate-spin text-[#315c48]" size={18} /> Loading your transactions...
           </div>
         ) : recentTx.length === 0 ? (
           <div className="py-8 text-center">
             <p className="text-sm text-slate-400">No transactions recorded for this month yet.</p>
             <button
               onClick={onAdd}
-              className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#315c48] bg-[#edf4ef] px-3 py-1.5 rounded-lg hover:bg-[#e0ede3]"
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#315c48] bg-[#edf4ef] px-3.5 py-2 rounded-xl hover:bg-[#e0ede3] transition-colors"
             >
               <Plus size={14} /> Add your first transaction
             </button>
@@ -418,7 +394,7 @@ function OverviewPage({ onAdd, onOpenAuth }: { onAdd: () => void; onOpenAuth: ()
 
       <footer className="mt-6 flex flex-col gap-2 border-t border-slate-200 pt-4 text-xs text-slate-400 sm:flex-row sm:justify-between">
         <span>SpendWise · Connected to Supabase</span>
-        <span>{user ? `Signed in as ${user.email}` : "Guest / Starter Mode"}</span>
+        <span>Account: {user?.email}</span>
       </footer>
     </>
   );
@@ -442,13 +418,13 @@ function TransactionsPage({ onAdd }: { onAdd: () => void }) {
     <>
       <header className="mb-6 flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Transactions</h1>
-          <p className="mt-1 text-sm text-slate-400">All movements recorded in Supabase</p>
+          <h1 className="text-2xl font-bold tracking-tight text-[#182230]">Transactions</h1>
+          <p className="mt-1 text-sm text-slate-400">All movements recorded in your account</p>
         </div>
         <div className="flex items-center gap-2">
           <button
             onClick={() => refreshData()}
-            className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 hover:bg-slate-50"
+            className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 hover:bg-slate-50 transition-colors"
             title="Refresh"
           >
             <RefreshCw size={17} className={state.isLoading ? "animate-spin text-[#315c48]" : ""} />
@@ -495,7 +471,7 @@ function TransactionsPage({ onAdd }: { onAdd: () => void }) {
             <Loader2 className="animate-spin text-[#315c48]" size={18} /> Fetching records...
           </div>
         ) : filtered.length === 0 ? (
-          <p className="py-10 text-center text-sm text-slate-400">No transactions found in Supabase.</p>
+          <p className="py-10 text-center text-sm text-slate-400">No transactions found.</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[540px] text-left">
@@ -548,13 +524,13 @@ function AnalyticsPage() {
   return (
     <>
       <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Analytics</h1>
-        <p className="mt-1 text-sm text-slate-400">Derived from live Supabase entries</p>
+        <h1 className="text-2xl font-bold tracking-tight text-[#182230]">Analytics</h1>
+        <p className="mt-1 text-sm text-slate-400">Derived from your recorded movements</p>
       </header>
 
       <div className="grid gap-5 xl:grid-cols-2">
         <div className="rounded-2xl border border-[#edf0f3] bg-white p-5">
-          <h3 className="font-semibold">Monthly breakdown</h3>
+          <h3 className="font-semibold text-slate-800">Monthly breakdown</h3>
           <p className="mt-1 text-xs text-slate-400 mb-4">Income, expenses &amp; savings</p>
           <div className="h-[280px]">
             <ResponsiveContainer width="100%" height="100%">
@@ -573,10 +549,10 @@ function AnalyticsPage() {
         </div>
 
         <div className="rounded-2xl border border-[#edf0f3] bg-white p-5">
-          <h3 className="font-semibold">Top spending categories</h3>
+          <h3 className="font-semibold text-slate-800">Top spending categories</h3>
           <p className="mt-1 text-xs text-slate-400 mb-4">All time</p>
           {catData.length === 0 ? (
-            <p className="py-10 text-center text-sm text-slate-400">No expense data in database yet.</p>
+            <p className="py-10 text-center text-sm text-slate-400">No expense data recorded yet.</p>
           ) : (
             <div className="space-y-3">
               {catData.map(c => {
@@ -606,7 +582,7 @@ function BudgetsPage() {
   return (
     <>
       <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight">Budgets</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-[#182230]">Budgets</h1>
         <p className="mt-1 text-sm text-slate-400">Set monthly limits for your categories</p>
       </header>
       <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center">
@@ -622,26 +598,41 @@ function BudgetsPage() {
 
 // ─── Root Dashboard ───────────────────────────────────────────────────────────
 export default function Dashboard() {
+  const { user, isLoading: isAuthLoading } = useAuth();
   const { state, dispatch } = useApp();
   const { page } = state;
   const [showAdd, setShowAdd] = useState(false);
-  const [showAuth, setShowAuth] = useState(false);
 
   function setPage(p: NavPage) { dispatch({ type: "SET_PAGE", page: p }); }
 
+  // 1. Loading auth state
+  if (isAuthLoading) {
+    return (
+      <div className="min-h-screen bg-[#f7f8fa] flex flex-col items-center justify-center gap-3 text-slate-400">
+        <Loader2 className="animate-spin text-[#315c48]" size={32} />
+        <p className="text-sm font-medium">Loading SpendWise...</p>
+      </div>
+    );
+  }
+
+  // 2. Unauthenticated: Render Auth Screen directly
+  if (!user) {
+    return <AuthScreen />;
+  }
+
+  // 3. Authenticated: Render Dashboard
   return (
     <div className="min-h-screen bg-[#f7f8fa] text-[#182230] md:flex">
-      <Sidebar page={page} setPage={setPage} onOpenAuth={() => setShowAuth(true)} />
+      <Sidebar page={page} setPage={setPage} />
 
       <main className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-10">
-        {page === "overview"      && <OverviewPage onAdd={() => setShowAdd(true)} onOpenAuth={() => setShowAuth(true)} />}
+        {page === "overview"      && <OverviewPage onAdd={() => setShowAdd(true)} />}
         {page === "transactions"  && <TransactionsPage onAdd={() => setShowAdd(true)} />}
         {page === "analytics"     && <AnalyticsPage />}
         {page === "budgets"       && <BudgetsPage />}
       </main>
 
       {showAdd && <AddTransactionModal onClose={() => setShowAdd(false)} />}
-      <AuthModal isOpen={showAuth} onClose={() => setShowAuth(false)} />
     </div>
   );
 }
