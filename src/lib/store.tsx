@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState, useMemo } from "react";
+import React, { createContext, useContext, useEffect, useState, useMemo, useCallback } from "react";
 import type { Transaction, NavPage, TransactionIcon, TransactionType } from "@/types";
 import { supabase } from "./supabase/client";
 import { useAuth } from "./auth";
@@ -121,9 +121,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [categoryMap, setCategoryMap] = useState<Map<string, { id: string; name: string }>>(new Map());
 
-  // Load categories and transactions from Supabase whenever user state changes
-  const refreshData = async () => {
-    if (!supabase) {
+  // Load categories and transactions strictly for the authenticated user
+  const refreshData = useCallback(async () => {
+    if (!supabase || !user) {
+      dispatch({ type: "SET_TRANSACTIONS", transactions: [] });
       dispatch({ type: "SET_LOADING", loading: false });
       return;
     }
@@ -131,14 +132,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     try {
       dispatch({ type: "SET_LOADING", loading: true });
 
-      // Fetch categories
-      const { data: catData, error: catError } = await supabase.from("categories").select("*");
+      // Fetch user's categories
+      const { data: catData, error: catError } = await supabase
+        .from("categories")
+        .select("*")
+        .eq("user_id", user.id);
+
       let currentCategories: CategoryRecord[] = (catData as CategoryRecord[]) || [];
 
+      // Auto-populate default categories for the new user if they have none
       if (!catError && currentCategories.length === 0) {
         const { data: insertedCats } = await supabase
           .from("categories")
-          .insert(DEFAULT_CATEGORIES.map(c => ({ ...c, user_id: user?.id || null })))
+          .insert(DEFAULT_CATEGORIES.map(c => ({ ...c, user_id: user.id })))
           .select();
         if (insertedCats) {
           currentCategories = insertedCats as CategoryRecord[];
@@ -153,18 +159,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       });
       setCategoryMap(catLookup);
 
-      // Fetch transactions: if user is signed in, query user's transactions OR public demo ones
-      let query = supabase
+      // Fetch transactions strictly belonging to the logged-in user
+      const { data: txData, error: txError } = await supabase
         .from("transactions")
         .select("*")
+        .eq("user_id", user.id)
         .order("transaction_date", { ascending: false })
         .order("created_at", { ascending: false });
-
-      if (user) {
-        query = query.or(`user_id.eq.${user.id},user_id.is.null`);
-      }
-
-      const { data: txData, error: txError } = await query;
 
       if (txError) {
         console.error("Error fetching transactions:", txError);
@@ -196,19 +197,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } finally {
       dispatch({ type: "SET_LOADING", loading: false });
     }
-  };
+  }, [user]);
 
   useEffect(() => {
     refreshData();
-  }, [user?.id]);
+  }, [refreshData]);
 
-  // Add transaction to Supabase and UI state
+  // Add transaction to Supabase strictly tied to user.id
   const addTransaction = async (data: Omit<Transaction, "id">) => {
+    if (!supabase || !user) {
+      return { success: false, error: "Must be signed in to add transactions." };
+    }
+
     dispatch({ type: "SET_SAVING", saving: true });
 
     let categoryId = data.categoryId;
 
-    if (supabase) {
+    try {
       if (!categoryId) {
         const match = categoryMap.get(data.category.toLowerCase());
         if (match) {
@@ -221,7 +226,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
               type: data.type,
               icon: data.icon,
               color: data.color,
-              user_id: user?.id || null,
+              user_id: user.id,
             })
             .select()
             .single();
@@ -242,7 +247,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           category_id: categoryId || null,
           transaction_date: data.date,
           notes: data.notes || null,
-          user_id: user?.id || null,
+          user_id: user.id,
         })
         .select()
         .single();
@@ -269,14 +274,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       dispatch({ type: "ADD_TX", tx: newTx });
       return { success: true };
-    } else {
-      const newTx: Transaction = {
-        id: crypto.randomUUID(),
-        ...data,
-      };
-      dispatch({ type: "ADD_TX", tx: newTx });
+    } catch (err: unknown) {
       dispatch({ type: "SET_SAVING", saving: false });
-      return { success: true };
+      return { success: false, error: err instanceof Error ? err.message : "Failed to add transaction" };
     }
   };
 

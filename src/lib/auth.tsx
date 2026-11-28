@@ -17,6 +17,7 @@ type AuthContextType = AuthState & {
     needsEmailConfirmation?: boolean;
     error?: string;
   }>;
+  signInWithGoogle: () => Promise<{ success: boolean; error?: string }>;
   signOut: () => Promise<void>;
 };
 
@@ -86,7 +87,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return { success: false, error: error.message };
     }
 
-    // If session is null, email confirmation is required by Supabase project settings
     const needsEmailConfirmation = !data.session;
     if (data.session) {
       setUser(data.user);
@@ -97,6 +97,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       success: true,
       needsEmailConfirmation,
     };
+  };
+
+  const signInWithGoogle = async () => {
+    if (!supabase) return { success: false, error: "Supabase is not configured." };
+
+    const redirectTo = typeof window !== "undefined" ? window.location.origin : undefined;
+
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo,
+      },
+    });
+
+    if (error) {
+      return { success: false, error: error.message };
+    }
+
+    return { success: true };
   };
 
   const signOut = async () => {
@@ -115,6 +134,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         isLoading,
         signIn,
         signUp,
+        signInWithGoogle,
         signOut,
       }}
     >
