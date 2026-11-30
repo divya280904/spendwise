@@ -1,3 +1,5 @@
+import type { Transaction } from "@/types";
+
 export function formatCurrency(value: number, currency = "INR") {
   return new Intl.NumberFormat("en-IN", {
     style: "currency",
@@ -33,4 +35,31 @@ export function monthKey(offset = 0) {
   d.setDate(1);
   d.setMonth(d.getMonth() + offset);
   return d.toISOString().slice(0, 7);
+}
+
+/** Export an array of transactions to CSV and trigger file download */
+export function exportTransactionsToCSV(transactions: Transaction[], filename = "spendwise-transactions.csv") {
+  if (!transactions.length) return false;
+
+  const headers = ["Title", "Category", "Type", "Amount", "Date", "Notes"];
+  const rows = transactions.map((t) => [
+    `"${(t.title || "").replace(/"/g, '""')}"`,
+    `"${(t.category || "").replace(/"/g, '""')}"`,
+    t.type,
+    t.amount,
+    t.date,
+    `"${(t.notes || "").replace(/"/g, '""')}"`,
+  ]);
+
+  const csvContent = [headers.join(","), ...rows.map((r) => r.join(","))].join("\r\n");
+  const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.setAttribute("href", url);
+  link.setAttribute("download", filename);
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  URL.revokeObjectURL(url);
+  return true;
 }

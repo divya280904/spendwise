@@ -23,4 +23,14 @@ export type Transaction = {
   notes?: string;
 };
 
+export type Budget = {
+  id: string;
+  categoryId: string;
+  categoryName: string;
+  amount: number;
+  month: string; // YYYY-MM-01
+  icon: TransactionIcon;
+  color: string;
+};
+
 export type NavPage = "overview" | "transactions" | "analytics" | "budgets";

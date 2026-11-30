@@ -5,19 +5,21 @@ import {
   LayoutDashboard, ReceiptText, ChartNoAxesCombined, WalletCards,
   Plus, ArrowUpRight, ArrowDownRight, MoreHorizontal,
   ShoppingBag, Car, House, HeartPulse, BriefcaseBusiness, Utensils,
-  CalendarDays, ChevronDown, Sparkles, Search, Trash2, X, RefreshCw, Loader2,
-  LogOut
+  CalendarDays, ChevronDown, Sparkles, Search, Trash2, Edit2, X, RefreshCw, Loader2,
+  LogOut, Download, AlertTriangle, CheckCircle2
 } from "lucide-react";
 import {
   Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis,
   PieChart, Pie, Cell, BarChart, Bar, YAxis, Legend,
 } from "recharts";
-import { formatCurrency, formatDate, monthKey, monthLabel } from "@/lib/utils";
+import { formatCurrency, formatDate, monthKey, monthLabel, exportTransactionsToCSV } from "@/lib/utils";
 import { useApp } from "@/lib/store";
 import { useAuth } from "@/lib/auth";
 import AddTransactionModal from "./AddTransactionModal";
+import EditTransactionModal from "./EditTransactionModal";
+import SetBudgetModal from "./SetBudgetModal";
 import AuthScreen from "@/components/auth/AuthScreen";
-import type { NavPage, Transaction } from "@/types";
+import type { NavPage, Transaction, Budget } from "@/types";
 
 // ─── Icons ────────────────────────────────────────────────────────────────────
 function TransactionIcon({ kind }: { kind: string }) {
@@ -53,8 +55,16 @@ function StatCard({ label, value, change, positive, icon: Icon, tint }: {
   );
 }
 
-// ─── Transaction row ──────────────────────────────────────────────────────────
-function TxRow({ t, onDelete }: { t: Transaction; onDelete: (id: string) => void }) {
+// ─── Transaction row with Edit and Delete ──────────────────────────────────────
+function TxRow({
+  t,
+  onEdit,
+  onDelete,
+}: {
+  t: Transaction;
+  onEdit: (t: Transaction) => void;
+  onDelete: (id: string) => void;
+}) {
   const [hover, setHover] = useState(false);
   const [deleting, setDeleting] = useState(false);
 
@@ -65,7 +75,7 @@ function TxRow({ t, onDelete }: { t: Transaction; onDelete: (id: string) => void
 
   return (
     <tr
-      className="border-b border-slate-50 last:border-0 group"
+      className="border-b border-slate-50 last:border-0 group hover:bg-slate-50/50 transition-colors"
       onMouseEnter={() => setHover(true)}
       onMouseLeave={() => setHover(false)}
     >
@@ -86,14 +96,24 @@ function TxRow({ t, onDelete }: { t: Transaction; onDelete: (id: string) => void
         {t.type === "income" ? "+" : "−"}{formatCurrency(t.amount)}
       </td>
       <td className="py-3.5 pl-2 text-right">
-        <button
-          onClick={handleDelete}
-          disabled={deleting}
-          className={`rounded-lg p-1.5 text-slate-300 transition-opacity hover:text-rose-500 ${hover || deleting ? "opacity-100" : "opacity-0"}`}
-          title="Delete from Supabase"
-        >
-          {deleting ? <Loader2 size={15} className="animate-spin text-rose-500" /> : <Trash2 size={15} />}
-        </button>
+        <div className={`flex items-center justify-end gap-1 ${hover || deleting ? "opacity-100" : "opacity-0"} transition-opacity`}>
+          <button
+            onClick={() => onEdit(t)}
+            disabled={deleting}
+            className="rounded-lg p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors"
+            title="Edit Transaction"
+          >
+            <Edit2 size={14} />
+          </button>
+          <button
+            onClick={handleDelete}
+            disabled={deleting}
+            className="rounded-lg p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 transition-colors"
+            title="Delete from Supabase"
+          >
+            {deleting ? <Loader2 size={14} className="animate-spin text-rose-500" /> : <Trash2 size={14} />}
+          </button>
+        </div>
       </td>
     </tr>
   );
@@ -121,7 +141,7 @@ function Sidebar({ page, setPage }: { page: NavPage; setPage: (p: NavPage) => vo
   return (
     <aside className="hidden md:flex w-[238px] shrink-0 flex-col border-r border-[#e9edf2] bg-white px-5 py-6">
       <div className="mb-10 flex items-center gap-3 px-2">
-        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#315c48] text-white">
+        <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-[#315c48] text-white shadow-md shadow-[#315c48]/20">
           <WalletCards size={21} />
         </div>
         <div>
@@ -183,14 +203,20 @@ function Sidebar({ page, setPage }: { page: NavPage; setPage: (p: NavPage) => vo
 }
 
 // ─── Overview page ────────────────────────────────────────────────────────────
-function OverviewPage({ onAdd }: { onAdd: () => void }) {
+function OverviewPage({
+  onAdd,
+  onEdit,
+}: {
+  onAdd: () => void;
+  onEdit: (t: Transaction) => void;
+}) {
   const { user } = useAuth();
   const { state, dispatch, deleteTransaction, refreshData, txForMonth, income, expenses, balance, savingsRate } = useApp();
   const { monthOffset, isLoading } = state;
 
   const categories = useMemo(() => {
     const map: Record<string, number> = {};
-    txForMonth.filter(t => t.type === "expense").forEach(t => {
+    txForMonth.filter((t) => t.type === "expense").forEach((t) => {
       map[t.category] = (map[t.category] ?? 0) + t.amount;
     });
     const COLORS = ["#7c9c84","#e6b77c","#8ea7d5","#c5a3d6","#d4d8df","#f4a7a7","#a7c8f4"];
@@ -203,17 +229,17 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
   const chartData = useMemo(() => {
     return Array.from({ length: 6 }).map((_, i) => {
       const mk = monthKey(-(5 - i));
-      const txs = state.transactions.filter(t => t.date && t.date.startsWith(mk));
+      const txs = state.transactions.filter((t) => t.date && t.date.startsWith(mk));
       return {
         month: new Date(mk + "-01").toLocaleDateString("en-IN", { month: "short" }),
-        income:   txs.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0),
-        expenses: txs.filter(t => t.type === "expense").reduce((s, t) => s + t.amount, 0),
+        income:   txs.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0),
+        expenses: txs.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0),
       };
     });
   }, [state.transactions]);
 
-  const prevIncome   = useMemo(() => state.transactions.filter(t => t.date && t.date.startsWith(monthKey(-1)) && t.type === "income").reduce((s, t) => s + t.amount, 0), [state.transactions]);
-  const prevExpenses = useMemo(() => state.transactions.filter(t => t.date && t.date.startsWith(monthKey(-1)) && t.type === "expense").reduce((s, t) => s + t.amount, 0), [state.transactions]);
+  const prevIncome   = useMemo(() => state.transactions.filter((t) => t.date && t.date.startsWith(monthKey(-1)) && t.type === "income").reduce((s, t) => s + t.amount, 0), [state.transactions]);
+  const prevExpenses = useMemo(() => state.transactions.filter((t) => t.date && t.date.startsWith(monthKey(-1)) && t.type === "expense").reduce((s, t) => s + t.amount, 0), [state.transactions]);
 
   function pct(now: number, prev: number) {
     if (!prev) return "—";
@@ -233,6 +259,14 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
           <h1 className="mt-1 text-2xl font-bold tracking-tight text-[#182230]">Your financial overview</h1>
         </div>
         <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={() => exportTransactionsToCSV(txForMonth, `spendwise-${monthKey(monthOffset)}.csv`)}
+            disabled={!txForMonth.length}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-40"
+            title="Download CSV report for this month"
+          >
+            <Download size={15} /> Export CSV
+          </button>
           <button
             onClick={() => refreshData()}
             className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 hover:bg-slate-50 transition-colors"
@@ -339,7 +373,7 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
                 </div>
               </div>
               <div className="space-y-3">
-                {categories.slice(0, 4).map(c => (
+                {categories.slice(0, 4).map((c) => (
                   <div key={c.name} className="flex items-center justify-between text-xs">
                     <div className="flex items-center gap-2 text-slate-500">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: c.color }} />{c.name}
@@ -381,11 +415,13 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
                   <th className="pb-3 font-medium">Category</th>
                   <th className="pb-3 font-medium">Date</th>
                   <th className="pb-3 text-right font-medium">Amount</th>
-                  <th className="pb-3 w-8" />
+                  <th className="pb-3 w-16" />
                 </tr>
               </thead>
               <tbody>
-                {recentTx.map(t => <TxRow key={t.id} t={t} onDelete={deleteTransaction} />)}
+                {recentTx.map((t) => (
+                  <TxRow key={t.id} t={t} onEdit={onEdit} onDelete={deleteTransaction} />
+                ))}
               </tbody>
             </table>
           </div>
@@ -401,27 +437,41 @@ function OverviewPage({ onAdd }: { onAdd: () => void }) {
 }
 
 // ─── Transactions page ────────────────────────────────────────────────────────
-function TransactionsPage({ onAdd }: { onAdd: () => void }) {
+function TransactionsPage({
+  onAdd,
+  onEdit,
+}: {
+  onAdd: () => void;
+  onEdit: (t: Transaction) => void;
+}) {
   const { state, deleteTransaction, refreshData } = useApp();
   const [filter, setFilter] = useState<"all" | "income" | "expense">("all");
   const [search, setSearch] = useState("");
 
   const filtered = useMemo(() =>
     state.transactions
-      .filter(t => filter === "all" || t.type === filter)
-      .filter(t => !search || t.title.toLowerCase().includes(search.toLowerCase()) || t.category.toLowerCase().includes(search.toLowerCase()))
+      .filter((t) => filter === "all" || t.type === filter)
+      .filter((t) => !search || t.title.toLowerCase().includes(search.toLowerCase()) || t.category.toLowerCase().includes(search.toLowerCase()))
       .sort((a, b) => b.date.localeCompare(a.date)),
     [state.transactions, filter, search]
   );
 
   return (
     <>
-      <header className="mb-6 flex items-center justify-between">
+      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-[#182230]">Transactions</h1>
-          <p className="mt-1 text-sm text-slate-400">All movements recorded in your account</p>
+          <p className="mt-1 text-sm text-slate-400">All movements recorded in your account ({filtered.length} total)</p>
         </div>
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => exportTransactionsToCSV(filtered, "spendwise-all-transactions.csv")}
+            disabled={!filtered.length}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50 transition-colors disabled:opacity-40"
+            title="Export filtered list to CSV"
+          >
+            <Download size={15} /> Export CSV
+          </button>
           <button
             onClick={() => refreshData()}
             className="rounded-xl border border-slate-200 bg-white p-2.5 text-slate-500 hover:bg-slate-50 transition-colors"
@@ -444,9 +494,9 @@ function TransactionsPage({ onAdd }: { onAdd: () => void }) {
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           <input
             className="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-3 py-2.5 text-sm text-slate-700 outline-none focus:border-[#315c48] focus:ring-2 focus:ring-[#315c48]/10"
-            placeholder="Search transactions..."
+            placeholder="Search transactions by title or category..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={(e) => setSearch(e.target.value)}
           />
           {search && (
             <button onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -455,7 +505,7 @@ function TransactionsPage({ onAdd }: { onAdd: () => void }) {
           )}
         </div>
         <div className="flex rounded-xl border border-slate-200 bg-white text-sm overflow-hidden">
-          {(["all", "income", "expense"] as const).map(f => (
+          {(["all", "income", "expense"] as const).map((f) => (
             <button
               key={f}
               onClick={() => setFilter(f)}
@@ -481,11 +531,13 @@ function TransactionsPage({ onAdd }: { onAdd: () => void }) {
                   <th className="pb-3 font-medium">Category</th>
                   <th className="pb-3 font-medium">Date</th>
                   <th className="pb-3 text-right font-medium">Amount</th>
-                  <th className="pb-3 w-8" />
+                  <th className="pb-3 w-16" />
                 </tr>
               </thead>
               <tbody>
-                {filtered.map(t => <TxRow key={t.id} t={t} onDelete={deleteTransaction} />)}
+                {filtered.map((t) => (
+                  <TxRow key={t.id} t={t} onEdit={onEdit} onDelete={deleteTransaction} />
+                ))}
               </tbody>
             </table>
           </div>
@@ -502,9 +554,9 @@ function AnalyticsPage() {
   const monthlyData = useMemo(() =>
     Array.from({ length: 6 }).map((_, i) => {
       const mk = monthKey(-(5 - i));
-      const txs = state.transactions.filter(t => t.date && t.date.startsWith(mk));
-      const income   = txs.filter(t => t.type === "income").reduce((s, t) => s + t.amount, 0);
-      const expenses = txs.filter(t => t.type === "expense").reduce((s, t) => s + t.amount, 0);
+      const txs = state.transactions.filter((t) => t.date && t.date.startsWith(mk));
+      const income   = txs.filter((t) => t.type === "income").reduce((s, t) => s + t.amount, 0);
+      const expenses = txs.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
       return {
         month: new Date(mk + "-01").toLocaleDateString("en-IN", { month: "short" }),
         income, expenses, savings: Math.max(0, income - expenses),
@@ -515,7 +567,7 @@ function AnalyticsPage() {
 
   const catData = useMemo(() => {
     const map: Record<string, number> = {};
-    state.transactions.filter(t => t.type === "expense").forEach(t => {
+    state.transactions.filter((t) => t.type === "expense").forEach((t) => {
       map[t.category] = (map[t.category] ?? 0) + t.amount;
     });
     return Object.entries(map).map(([name, value]) => ({ name, value })).sort((a, b) => b.value - a.value);
@@ -537,7 +589,7 @@ function AnalyticsPage() {
               <BarChart data={monthlyData} margin={{ left: -18, right: 8 }}>
                 <CartesianGrid stroke="#eef1f4" vertical={false} />
                 <XAxis dataKey="month" axisLine={false} tickLine={false} tick={{ fill: "#9aa4b2", fontSize: 12 }} />
-                <YAxis axisLine={false} tickLine={false} tick={{ fill: "#9aa4b2", fontSize: 11 }} tickFormatter={v => `₹${(v/1000).toFixed(0)}k`} />
+                <YAxis axisLine={false} tickLine={false} tick={{ fill: "#9aa4b2", fontSize: 11 }} tickFormatter={(v) => `₹${(v/1000).toFixed(0)}k`} />
                 <Tooltip formatter={(v) => formatCurrency(Number(v))} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="income"   name="Income"   fill="#71947b" radius={[4, 4, 0, 0]} />
@@ -555,7 +607,7 @@ function AnalyticsPage() {
             <p className="py-10 text-center text-sm text-slate-400">No expense data recorded yet.</p>
           ) : (
             <div className="space-y-3">
-              {catData.map(c => {
+              {catData.map((c) => {
                 const max = catData[0].value;
                 return (
                   <div key={c.name}>
@@ -577,21 +629,154 @@ function AnalyticsPage() {
   );
 }
 
-// ─── Budgets placeholder ──────────────────────────────────────────────────────
-function BudgetsPage() {
+// ─── Budgets Page ─────────────────────────────────────────────────────────────
+function BudgetsPage({ onSetBudget }: { onSetBudget: (catId?: string, currentAmount?: number) => void }) {
+  const { state, budgetsForMonth, txForMonth, deleteBudget } = useApp();
+  const activeMonth = monthLabel(monthKey(state.monthOffset));
+
+  // Compute total spent per category in active month
+  const spentByCategory = useMemo(() => {
+    const map = new Map<string, number>();
+    txForMonth.filter((t) => t.type === "expense").forEach((t) => {
+      const catName = t.category.toLowerCase();
+      map.set(catName, (map.get(catName) || 0) + t.amount);
+    });
+    return map;
+  }, [txForMonth]);
+
+  const totalBudget = budgetsForMonth.reduce((acc, b) => acc + b.amount, 0);
+  const totalBudgetSpent = budgetsForMonth.reduce((acc, b) => {
+    const spent = spentByCategory.get(b.categoryName.toLowerCase()) || 0;
+    return acc + spent;
+  }, 0);
+
   return (
     <>
-      <header className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight text-[#182230]">Budgets</h1>
-        <p className="mt-1 text-sm text-slate-400">Set monthly limits for your categories</p>
+      <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight text-[#182230]">Category Budgets</h1>
+          <p className="mt-1 text-sm text-slate-400">Monthly limits for {activeMonth}</p>
+        </div>
+        <button
+          onClick={() => onSetBudget()}
+          className="flex items-center gap-2 rounded-xl bg-[#315c48] px-3.5 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-[#274a3a] transition-colors"
+        >
+          <Plus size={17} /> <span>Set category budget</span>
+        </button>
       </header>
-      <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center">
-        <WalletCards size={40} className="mx-auto text-slate-300 mb-4" />
-        <h3 className="font-semibold text-slate-600 mb-1">Budget management coming soon</h3>
-        <p className="text-sm text-slate-400 max-w-sm mx-auto">
-          You will be able to set monthly spending limits per category and track progress against them here.
-        </p>
+
+      {/* Overview Stat Cards */}
+      <div className="grid gap-4 sm:grid-cols-3 mb-6">
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-slate-400 uppercase tracking-wide">Total Budgeted</p>
+          <p className="mt-2 text-2xl font-bold text-slate-800">{formatCurrency(totalBudget)}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-slate-400 uppercase tracking-wide">Spent from Budget</p>
+          <p className="mt-2 text-2xl font-bold text-slate-800">{formatCurrency(totalBudgetSpent)}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+          <p className="text-xs font-medium text-slate-400 uppercase tracking-wide">Remaining</p>
+          <p className={`mt-2 text-2xl font-bold ${totalBudget - totalBudgetSpent >= 0 ? "text-[#315c48]" : "text-rose-600"}`}>
+            {formatCurrency(totalBudget - totalBudgetSpent)}
+          </p>
+        </div>
       </div>
+
+      {budgetsForMonth.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white p-12 text-center">
+          <WalletCards size={44} className="mx-auto text-slate-300 mb-3" />
+          <h3 className="font-semibold text-slate-700 mb-1">No budgets set for {activeMonth}</h3>
+          <p className="text-sm text-slate-400 max-w-sm mx-auto mb-4">
+            Setting limits per category helps you spot overspending early and save more each month.
+          </p>
+          <button
+            onClick={() => onSetBudget()}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#315c48] px-4 py-2 text-sm font-medium text-white hover:bg-[#274a3a] transition-colors"
+          >
+            <Plus size={16} /> Set your first budget
+          </button>
+        </div>
+      ) : (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {budgetsForMonth.map((b: Budget) => {
+            const spent = spentByCategory.get(b.categoryName.toLowerCase()) || 0;
+            const percentage = Math.min(Math.round((spent / b.amount) * 100), 100);
+            const isOver = spent > b.amount;
+            const isWarning = spent >= b.amount * 0.8 && !isOver;
+
+            return (
+              <div key={b.id} className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm">
+                <div className="flex items-center justify-between mb-3">
+                  <div className="flex items-center gap-2.5">
+                    <div className="flex h-9 w-9 items-center justify-center rounded-xl" style={{ background: b.color }}>
+                      <TransactionIcon kind={b.icon} />
+                    </div>
+                    <div>
+                      <h4 className="font-semibold text-slate-800 text-sm">{b.categoryName}</h4>
+                      <p className="text-xs text-slate-400">Limit: {formatCurrency(b.amount)}</p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      onClick={() => onSetBudget(b.categoryId, b.amount)}
+                      className="p-1.5 text-slate-400 hover:text-slate-700 hover:bg-slate-50 rounded-lg transition-colors"
+                      title="Adjust Budget"
+                    >
+                      <Edit2 size={14} />
+                    </button>
+                    <button
+                      onClick={() => deleteBudget(b.id)}
+                      className="p-1.5 text-slate-400 hover:text-rose-500 hover:bg-rose-50 rounded-lg transition-colors"
+                      title="Remove Budget"
+                    >
+                      <Trash2 size={14} />
+                    </button>
+                  </div>
+                </div>
+
+                {/* Progress bar */}
+                <div className="mt-3">
+                  <div className="flex justify-between text-xs mb-1.5 font-medium">
+                    <span className="text-slate-600">Spent: {formatCurrency(spent)}</span>
+                    <span className={isOver ? "text-rose-600 font-bold" : isWarning ? "text-amber-600 font-semibold" : "text-slate-500"}>
+                      {percentage}%
+                    </span>
+                  </div>
+                  <div className="h-2.5 rounded-full bg-slate-100 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full transition-all ${
+                        isOver ? "bg-rose-500" : isWarning ? "bg-amber-500" : "bg-[#315c48]"
+                      }`}
+                      style={{ width: `${percentage}%` }}
+                    />
+                  </div>
+                </div>
+
+                {/* Status indicator */}
+                <div className="mt-3 flex items-center gap-1.5 text-xs">
+                  {isOver ? (
+                    <>
+                      <AlertTriangle size={14} className="text-rose-500" />
+                      <span className="text-rose-600 font-medium">Over budget by {formatCurrency(spent - b.amount)}!</span>
+                    </>
+                  ) : isWarning ? (
+                    <>
+                      <AlertTriangle size={14} className="text-amber-500" />
+                      <span className="text-amber-600 font-medium">Approaching limit ({formatCurrency(b.amount - spent)} left)</span>
+                    </>
+                  ) : (
+                    <>
+                      <CheckCircle2 size={14} className="text-[#315c48]" />
+                      <span className="text-slate-500">{formatCurrency(b.amount - spent)} remaining</span>
+                    </>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </>
   );
 }
@@ -601,7 +786,16 @@ export default function Dashboard() {
   const { user, isLoading: isAuthLoading } = useAuth();
   const { state, dispatch } = useApp();
   const { page } = state;
+
   const [showAdd, setShowAdd] = useState(false);
+  const [editingTx, setEditingTx] = useState<Transaction | null>(null);
+
+  // Budget modal state
+  const [budgetModalConfig, setBudgetModalConfig] = useState<{
+    isOpen: boolean;
+    categoryId?: string;
+    initialAmount?: number;
+  }>({ isOpen: false });
 
   function setPage(p: NavPage) { dispatch({ type: "SET_PAGE", page: p }); }
 
@@ -626,13 +820,43 @@ export default function Dashboard() {
       <Sidebar page={page} setPage={setPage} />
 
       <main className="min-w-0 flex-1 px-5 py-6 sm:px-8 lg:px-10">
-        {page === "overview"      && <OverviewPage onAdd={() => setShowAdd(true)} />}
-        {page === "transactions"  && <TransactionsPage onAdd={() => setShowAdd(true)} />}
-        {page === "analytics"     && <AnalyticsPage />}
-        {page === "budgets"       && <BudgetsPage />}
+        {page === "overview" && (
+          <OverviewPage
+            onAdd={() => setShowAdd(true)}
+            onEdit={(t) => setEditingTx(t)}
+          />
+        )}
+        {page === "transactions" && (
+          <TransactionsPage
+            onAdd={() => setShowAdd(true)}
+            onEdit={(t) => setEditingTx(t)}
+          />
+        )}
+        {page === "analytics" && <AnalyticsPage />}
+        {page === "budgets" && (
+          <BudgetsPage
+            onSetBudget={(catId, amt) =>
+              setBudgetModalConfig({ isOpen: true, categoryId: catId, initialAmount: amt })
+            }
+          />
+        )}
       </main>
 
+      {/* Modals */}
       {showAdd && <AddTransactionModal onClose={() => setShowAdd(false)} />}
+      {editingTx && (
+        <EditTransactionModal
+          transaction={editingTx}
+          onClose={() => setEditingTx(null)}
+        />
+      )}
+      {budgetModalConfig.isOpen && (
+        <SetBudgetModal
+          categoryId={budgetModalConfig.categoryId}
+          initialAmount={budgetModalConfig.initialAmount}
+          onClose={() => setBudgetModalConfig({ isOpen: false })}
+        />
+      )}
     </div>
   );
 }
